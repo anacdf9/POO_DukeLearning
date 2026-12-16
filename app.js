@@ -42,7 +42,9 @@ const els = {
   topicsProgress: document.getElementById('topics-progress'),
   tabTreino: document.getElementById('tab-treino'),
   tabPegadinhas: document.getElementById('tab-pegadinhas'),
+  tabAbertas: document.getElementById('tab-abertas'),
   pegadinhasTotal: document.getElementById('pegadinhas-total'),
+  abertasTotal: document.getElementById('abertas-total'),
   filtroTopico: document.getElementById('filtro-topico'),
   filtroDificuldade: document.getElementById('filtro-dificuldade'),
   filtroTipo: document.getElementById('filtro-tipo'),
@@ -63,6 +65,9 @@ const els = {
   qUmlRels: document.getElementById('q-uml-rels'),
   qCodeContainer: document.getElementById('q-code-container'),
   qCodigo: document.getElementById('q-codigo'),
+  qEditorContainer: document.getElementById('q-editor-container'),
+  qEditor: document.getElementById('q-editor'),
+  btnResetCodigo: document.getElementById('btn-reset-codigo'),
   qAlternativas: document.getElementById('q-alternativas'),
   btnAnterior: document.getElementById('btn-anterior'),
   btnResponder: document.getElementById('btn-responder'),
@@ -101,6 +106,7 @@ function renderEstado(estado) {
   els.hudTaxa.textContent = `${g.taxa_geral}%`;
   els.dukeDominadas.textContent = `${g.questoes_dominadas} / ${g.total_questoes_banco} dominadas`;
   els.pegadinhasTotal.textContent = g.total_pegadinhas_banco;
+  els.abertasTotal.textContent = g.total_abertas_banco || 0;
 
   // Preencher select de tópicos mantendo seleção atual
   const selAtual = els.filtroTopico.value;
@@ -286,33 +292,52 @@ function renderQuestaoAtual() {
     els.qUmlContainer.classList.add('hidden');
   }
 
-  if (q.codigo_base) {
-    els.qCodeContainer.classList.remove('hidden');
-    els.qCodigo.textContent = q.codigo_base;
-  } else {
+  if (q.tipo === 'Implemente o Metodo') {
     els.qCodeContainer.classList.add('hidden');
-  }
+    els.qAlternativas.classList.add('hidden');
+    els.qEditorContainer.classList.remove('hidden');
+    els.qEditor.value = q.codigo_base || '';
+    els.qEditor.disabled = false;
+    els.btnResponder.textContent = 'Avaliar Meu Código';
+    els.btnResponder.disabled = els.qEditor.value.trim().length === 0;
+    setDukeMood(
+      'neutral',
+      'Mão na massa (Código)',
+      'Escreva o método em Java diretamente no editor abaixo respeitando assinatura, modificadores e lógica!'
+    );
+  } else {
+    els.qEditorContainer.classList.add('hidden');
+    els.qAlternativas.classList.remove('hidden');
+    els.btnResponder.textContent = 'Verificar Resposta';
 
-  const letras = ['A', 'B', 'C', 'D', 'E'];
-  els.qAlternativas.innerHTML = '';
-  q.alternativas.forEach((alt, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'alt-option';
-    btn.dataset.altId = String(alt.id);
-    btn.innerHTML = `
-      <span class="alt-letter">${letras[idx] || idx + 1}</span>
-      <span class="alt-text">${escapeHtml(alt.texto)}</span>
-    `;
-    btn.addEventListener('click', () => {
-      if (state.respondida) return;
-      state.alternativaSelecionadaId = alt.id;
-      document.querySelectorAll('.alt-option').forEach((b) => b.classList.remove('selected'));
-      btn.classList.add('selected');
-      els.btnResponder.disabled = false;
+    if (q.codigo_base) {
+      els.qCodeContainer.classList.remove('hidden');
+      els.qCodigo.textContent = q.codigo_base;
+    } else {
+      els.qCodeContainer.classList.add('hidden');
+    }
+
+    const letras = ['A', 'B', 'C', 'D', 'E'];
+    els.qAlternativas.innerHTML = '';
+    q.alternativas.forEach((alt, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'alt-option';
+      btn.dataset.altId = String(alt.id);
+      btn.innerHTML = `
+        <span class="alt-letter">${letras[idx] || idx + 1}</span>
+        <span class="alt-text">${escapeHtml(alt.texto)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        if (state.respondida) return;
+        state.alternativaSelecionadaId = alt.id;
+        document.querySelectorAll('.alt-option').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        els.btnResponder.disabled = false;
+      });
+      els.qAlternativas.appendChild(btn);
     });
-    els.qAlternativas.appendChild(btn);
-  });
+  }
 
   els.btnAnterior.disabled = state.indiceAtual === 0;
   els.btnProxima.disabled = state.indiceAtual >= state.questoes.length - 1;
@@ -417,6 +442,7 @@ function montarEstadoLocal() {
   const totalTentativas = progresso.length;
   const taxaGeral = totalTentativas > 0 ? Math.round((totalAcertos / totalTentativas) * 100) : 0;
   const totalPegadinhas = questoes.filter((q) => q.eh_pegadinha).length;
+  const totalAbertas = questoes.filter((q) => q.tipo === 'Implemente o Metodo').length;
 
   return {
     topicos: topicosResumo,
@@ -432,6 +458,7 @@ function montarEstadoLocal() {
       questoes_dominadas: dominadasPorQuestao.size,
       total_questoes_banco: questoes.length,
       total_pegadinhas_banco: totalPegadinhas,
+      total_abertas_banco: totalAbertas,
       medalhas,
     },
   };
@@ -504,20 +531,55 @@ async function carregarQuestoes() {
 }
 
 async function enviarResposta() {
-  if (!state.alternativaSelecionadaId || state.respondida) return;
+  if (state.respondida) return;
   const q = state.questoes[state.indiceAtual];
+  const ehAberta = q.tipo === 'Implemente o Metodo';
+
+  if (ehAberta) {
+    if (!els.qEditor.value.trim()) return;
+  } else {
+    if (!state.alternativaSelecionadaId) return;
+  }
 
   let data;
   if (state.useApi) {
+    const payload = ehAberta
+      ? { questao_id: q.id, codigo_usuario: els.qEditor.value }
+      : { questao_id: q.id, alternativa_id: state.alternativaSelecionadaId };
+
     const res = await fetch('./api/responder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        questao_id: q.id,
-        alternativa_id: state.alternativaSelecionadaId,
-      }),
+      body: JSON.stringify(payload),
     });
     data = await res.json();
+  } else if (ehAberta) {
+    const codigoUsuario = els.qEditor.value;
+    const criterios = q.criterios_codigo || [];
+    let passouTodos = criterios.length > 0;
+    const criteriosResultado = criterios.map((c) => {
+      const ok = new RegExp(c.regex).test(codigoUsuario);
+      if (!ok) passouTodos = false;
+      return { label: c.label, passou: ok, dica: c.dica || '' };
+    });
+
+    const progresso = lerProgressoLocal();
+    progresso.push({
+      questao_id: q.id,
+      acertou: passouTodos ? 1 : 0,
+      data_tentativa: new Date().toISOString(),
+    });
+    salvarProgressoLocal(progresso);
+
+    data = {
+      tipo: 'Implemente o Metodo',
+      acertou: passouTodos,
+      criterios_resultado: criteriosResultado,
+      resposta_correta: q.resposta_correta,
+      explicacao_acerto: q.explicacao_acerto,
+      explicacao_erro_dica: q.explicacao_erro_dica,
+      estado: montarEstadoLocal(),
+    };
   } else {
     const escolhida = q.alternativas.find((a) => a.id === state.alternativaSelecionadaId);
     const correta = q.alternativas.find((a) => a.eh_correta);
@@ -532,6 +594,7 @@ async function enviarResposta() {
     salvarProgressoLocal(progresso);
 
     data = {
+      tipo: q.tipo,
       acertou,
       alternativa_escolhida_id: state.alternativaSelecionadaId,
       alternativa_correta_id: correta ? correta.id : null,
@@ -542,8 +605,73 @@ async function enviarResposta() {
       estado: montarEstadoLocal(),
     };
   }
+
   state.respondida = true;
   els.btnResponder.disabled = true;
+
+  if (ehAberta) {
+    els.qEditor.disabled = true;
+    els.feedbackBox.classList.remove('hidden', 'ok', 'erro');
+    els.feedbackSpecific.classList.add('hidden');
+
+    const checklistHtml = (data.criterios_resultado || [])
+      .map(
+        (c) => `
+        <div class="criterio-item ${c.passou ? 'pass' : 'fail'}">
+          <strong>${c.passou ? '✅' : '❌'} ${escapeHtml(c.label)}</strong>
+          ${!c.passou && c.dica ? `<div class="criterio-dica">Dica: ${escapeHtml(c.dica)}</div>` : ''}
+        </div>
+      `
+      )
+      .join('');
+
+    const solucaoHtml = `
+      <div class="ref-solution-wrap">
+        <div class="section-caption">Solução Oficial de Referência (Gabarito de Prova)</div>
+        <pre class="java-code"><code>${escapeHtml(data.resposta_correta)}</code></pre>
+      </div>
+    `;
+
+    if (data.acertou) {
+      q.ja_acertou = true;
+      els.qJaAcertou.classList.remove('hidden');
+      els.feedbackBox.classList.add('ok');
+      els.feedbackTitle.textContent = 'Código Aprovado! Todos os critérios da prova foram atendidos.';
+      els.feedbackBody.innerHTML = `
+        <p>${escapeHtml(data.explicacao_acerto)}</p>
+        <div class="checklist-criterios">${checklistHtml}</div>
+        ${solucaoHtml}
+      `;
+      setDukeMood(
+        'happy',
+        'Código Show!',
+        'Mandou muito bem na implementação! Compare também seu estilo com a solução oficial abaixo.'
+      );
+    } else {
+      els.feedbackBox.classList.add('erro');
+      els.feedbackTitle.textContent = 'Faltaram alguns critérios — Veja a correção linha por linha:';
+      els.feedbackBody.innerHTML = `
+        <div class="checklist-criterios">${checklistHtml}</div>
+        <p><strong>Como pensar na prova:</strong> ${escapeHtml(data.explicacao_erro_dica)}</p>
+        ${solucaoHtml}
+        <button type="button" class="btn-secondary" id="btn-refazer-codigo" style="margin-top:10px;">Editar e Tentar Novamente</button>
+      `;
+      document.getElementById('btn-refazer-codigo').addEventListener('click', () => {
+        state.respondida = false;
+        els.qEditor.disabled = false;
+        els.btnResponder.disabled = false;
+        els.feedbackBox.classList.add('hidden');
+      });
+      setDukeMood(
+        'motivate',
+        'Ajuste e tente de novo!',
+        'Veja os itens com ❌ no checklist acima. Você pode clicar em "Editar e Tentar Novamente" para corrigir!'
+      );
+    }
+
+    renderEstado(data.estado);
+    return;
+  }
 
   document.querySelectorAll('.alt-option').forEach((btn) => {
     const id = Number(btn.dataset.altId);
@@ -592,13 +720,23 @@ function trocarModo(modo) {
   state.modo = modo;
   els.tabTreino.classList.toggle('active', modo === 'treino');
   els.tabPegadinhas.classList.toggle('active', modo === 'pegadinhas');
+  els.tabAbertas.classList.toggle('active', modo === 'abertas');
 
   if (modo === 'pegadinhas') {
     els.filtroPegadinhas.checked = true;
     els.filtroPegadinhas.disabled = true;
+    els.filtroTipo.disabled = false;
+    if (els.filtroTipo.value === 'Implemente o Metodo') els.filtroTipo.value = 'todos';
+  } else if (modo === 'abertas') {
+    els.filtroPegadinhas.checked = false;
+    els.filtroPegadinhas.disabled = false;
+    els.filtroTipo.value = 'Implemente o Metodo';
+    els.filtroTipo.disabled = true;
   } else {
     els.filtroPegadinhas.disabled = false;
     els.filtroPegadinhas.checked = false;
+    els.filtroTipo.disabled = false;
+    if (els.filtroTipo.value === 'Implemente o Metodo') els.filtroTipo.value = 'todos';
   }
   carregarQuestoes();
 }
@@ -614,6 +752,33 @@ function escapeHtml(str) {
 // Eventos
 els.tabTreino.addEventListener('click', () => trocarModo('treino'));
 els.tabPegadinhas.addEventListener('click', () => trocarModo('pegadinhas'));
+els.tabAbertas.addEventListener('click', () => trocarModo('abertas'));
+
+els.qEditor.addEventListener('input', () => {
+  if (!state.respondida) {
+    els.btnResponder.disabled = els.qEditor.value.trim().length === 0;
+  }
+});
+
+els.qEditor.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const start = els.qEditor.selectionStart;
+    const end = els.qEditor.selectionEnd;
+    els.qEditor.value = els.qEditor.value.substring(0, start) + '    ' + els.qEditor.value.substring(end);
+    els.qEditor.selectionStart = els.qEditor.selectionEnd = start + 4;
+  }
+});
+
+els.btnResetCodigo.addEventListener('click', () => {
+  const q = state.questoes[state.indiceAtual];
+  if (!q) return;
+  els.qEditor.value = q.codigo_base || '';
+  els.qEditor.disabled = false;
+  state.respondida = false;
+  els.feedbackBox.classList.add('hidden');
+  els.btnResponder.disabled = els.qEditor.value.trim().length === 0;
+});
 
 [els.filtroTopico, els.filtroDificuldade, els.filtroTipo, els.filtroPegadinhas, els.filtroPendentes].forEach((el) => {
   el.addEventListener('change', carregarQuestoes);

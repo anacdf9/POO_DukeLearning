@@ -88,6 +88,9 @@
         <button type="button" class="tab-btn tab-bug" id="tab-pegadinhas" data-mode="pegadinhas">
           Caça ao Bug (Pegadinhas) <span class="tab-count" id="pegadinhas-total">0</span>
         </button>
+        <button type="button" class="tab-btn tab-code" id="tab-abertas" data-mode="abertas">
+          Implemente o Método <span class="tab-count" id="abertas-total">0</span>
+        </button>
       </div>
 
       <section class="card filters-card">
@@ -118,6 +121,7 @@
               <option value="V/F">Verdadeiro ou Falso (V/F)</option>
               <option value="UML para Codigo">UML para Código</option>
               <option value="Pegadinha">Pegadinha</option>
+              <option value="Implemente o Metodo">Implemente o Método (Código)</option>
             </select>
           </div>
         </div>
@@ -165,6 +169,15 @@
           <div id="q-code-container" class="code-container hidden">
             <div class="section-caption">Código Java</div>
             <pre class="java-code"><code id="q-codigo"></code></pre>
+          </div>
+
+          <div id="q-editor-container" class="editor-container hidden">
+            <div class="editor-toolbar">
+              <span class="section-caption" style="margin:0;">Seu Código Java (Editor de Prova)</span>
+              <button type="button" class="btn-link-blue" id="btn-reset-codigo">Restaurar Esqueleto</button>
+            </div>
+            <textarea id="q-editor" class="java-editor" spellcheck="false" placeholder="Escreva aqui sua implementação em Java..."></textarea>
+            <p class="editor-hint">Dica: use a tecla <strong>Tab</strong> para indentar. Escreva a assinatura e a lógica completa do método pedido.</p>
           </div>
 
           <div class="alternatives-list" id="q-alternativas"></div>

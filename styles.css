@@ -407,6 +407,93 @@ body {
   color: #ffffff;
 }
 
+.tab-btn.tab-code.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.editor-container {
+  margin-bottom: 16px;
+}
+
+.editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.btn-link-blue {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.java-editor {
+  width: 100%;
+  min-height: 200px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 2px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  resize: vertical;
+  tab-size: 4;
+}
+
+.java-editor:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.editor-hint {
+  margin: 6px 0 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.checklist-criterios {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.criterio-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+}
+
+.criterio-item.pass {
+  border-color: var(--success-border);
+}
+
+.criterio-item.fail {
+  border-color: var(--danger-border);
+}
+
+.criterio-dica {
+  margin-top: 4px;
+  font-size: 0.83rem;
+  color: var(--text-muted);
+}
+
+.ref-solution-wrap {
+  margin-top: 14px;
+}
+
 .tab-count {
   display: inline-block;
   margin-left: 6px;

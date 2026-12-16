@@ -16,13 +16,13 @@ CREATE TABLE topicos (
     descricao TEXT NOT NULL
 );
 
--- 2. Questões de prova, lista, UML e pegadinhas
--- tipo: 'Multipla Escolha' | 'V/F' | 'UML para Codigo' | 'Pegadinha'
+-- 2. Questões de prova, lista, UML, pegadinhas e implementação aberta de código
+-- tipo: 'Multipla Escolha' | 'V/F' | 'UML para Codigo' | 'Pegadinha' | 'Implemente o Metodo'
 -- dificuldade: 'Facil' | 'Medio' | 'Dificil' | 'Modo Prova'
 CREATE TABLE questoes (
     id INTEGER PRIMARY KEY,
     topico_id INTEGER NOT NULL,
-    tipo TEXT NOT NULL CHECK (tipo IN ('Multipla Escolha', 'V/F', 'UML para Codigo', 'Pegadinha')),
+    tipo TEXT NOT NULL CHECK (tipo IN ('Multipla Escolha', 'V/F', 'UML para Codigo', 'Pegadinha', 'Implemente o Metodo')),
     dificuldade TEXT NOT NULL CHECK (dificuldade IN ('Facil', 'Medio', 'Dificil', 'Modo Prova')),
     eh_pegadinha INTEGER NOT NULL DEFAULT 0 CHECK (eh_pegadinha IN (0, 1)),
     enunciado TEXT NOT NULL,
@@ -31,10 +31,11 @@ CREATE TABLE questoes (
     resposta_correta TEXT NOT NULL,
     explicacao_acerto TEXT NOT NULL,
     explicacao_erro_dica TEXT NOT NULL,
+    criterios_codigo TEXT,
     FOREIGN KEY (topico_id) REFERENCES topicos(id) ON DELETE CASCADE
 );
 
--- 3. Alternativas de cada questão, com feedback específico por erro
+-- 3. Alternativas de cada questão fechada, com feedback específico por erro
 CREATE TABLE alternativas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     questao_id INTEGER NOT NULL,

@@ -7,6 +7,7 @@ import glob
 import json
 import mimetypes
 import os
+import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -48,10 +49,24 @@ def init_db():
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='topicos'"
         ).fetchone()
 
-        if not tabela_existe:
+        precisa_migrar = False
+        progresso_backup = []
+        if tabela_existe:
+            cols = [r["name"] for r in conn.execute("PRAGMA table_info(questoes)").fetchall()]
+            if "criterios_codigo" not in cols:
+                precisa_migrar = True
+                progresso_backup = [
+                    (r["questao_id"], r["acertou"], r["data_tentativa"])
+                    for r in conn.execute(
+                        "SELECT questao_id, acertou, data_tentativa FROM progresso_usuario"
+                    ).fetchall()
+                ]
+
+        if not tabela_existe or precisa_migrar:
             schema_file = os.path.join(SQL_DIR, "schema.sql")
             with open(schema_file, "r", encoding="utf-8") as f:
                 conn.executescript(f.read())
+            conn.execute("DROP TABLE IF EXISTS lotes_aplicados;")
 
         conn.execute(
             """
@@ -74,6 +89,13 @@ def init_db():
                 conn.execute(
                     "INSERT INTO lotes_aplicados (nome_arquivo) VALUES (?)", (nome,)
                 )
+
+        if progresso_backup:
+            conn.executemany(
+                "INSERT INTO progresso_usuario (questao_id, acertou, data_tentativa) VALUES (?, ?, ?)",
+                progresso_backup,
+            )
+
         conn.commit()
     finally:
         conn.close()
@@ -191,6 +213,9 @@ def montar_estado(conn):
     total_pegadinhas = conn.execute(
         "SELECT COUNT(*) FROM questoes WHERE eh_pegadinha = 1"
     ).fetchone()[0]
+    total_abertas = conn.execute(
+        "SELECT COUNT(*) FROM questoes WHERE tipo = 'Implemente o Metodo'"
+    ).fetchone()[0]
 
     return {
         "topicos": topicos,
@@ -206,6 +231,7 @@ def montar_estado(conn):
             "questoes_dominadas": len(questoes_acertadas_unicas),
             "total_questoes_banco": total_banco,
             "total_pegadinhas_banco": total_pegadinhas,
+            "total_abertas_banco": total_abertas,
             "medalhas": medalhas,
         },
     }
@@ -361,19 +387,65 @@ class ArenaHandler(BaseHTTPRequestHandler):
         if path == "/api/responder":
             dados = self._read_json()
             questao_id = int(dados.get("questao_id", 0))
-            alternativa_id = int(dados.get("alternativa_id", 0))
 
             conn = get_db()
             try:
                 q = conn.execute(
                     "SELECT * FROM questoes WHERE id = ?", (questao_id,)
                 ).fetchone()
+                if not q:
+                    self._send_json({"erro": "Questão inválida."}, 400)
+                    return
+
+                if q["tipo"] == "Implemente o Metodo":
+                    codigo_usuario = str(dados.get("codigo_usuario", ""))
+                    if not codigo_usuario.strip():
+                        self._send_json({"erro": "Digite seu código Java antes de enviar."}, 400)
+                        return
+
+                    criterios = json.loads(q["criterios_codigo"] or "[]")
+                    resultado_criterios = []
+                    passou_todos = len(criterios) > 0
+                    for c in criterios:
+                        ok = bool(re.search(c["regex"], codigo_usuario))
+                        if not ok:
+                            passou_todos = False
+                        resultado_criterios.append(
+                            {
+                                "label": c["label"],
+                                "passou": ok,
+                                "dica": c.get("dica", ""),
+                            }
+                        )
+
+                    acertou = 1 if passou_todos else 0
+                    conn.execute(
+                        "INSERT INTO progresso_usuario (questao_id, acertou) VALUES (?, ?)",
+                        (questao_id, acertou),
+                    )
+                    conn.commit()
+
+                    estado = montar_estado(conn)
+                    self._send_json(
+                        {
+                            "tipo": "Implemente o Metodo",
+                            "acertou": bool(acertou),
+                            "criterios_resultado": resultado_criterios,
+                            "resposta_correta": q["resposta_correta"],
+                            "explicacao_acerto": q["explicacao_acerto"],
+                            "explicacao_erro_dica": q["explicacao_erro_dica"],
+                            "estado": estado,
+                        }
+                    )
+                    return
+
+                alternativa_id = int(dados.get("alternativa_id", 0))
                 alt = conn.execute(
                     "SELECT * FROM alternativas WHERE id = ? AND questao_id = ?",
                     (alternativa_id, questao_id),
                 ).fetchone()
-                if not q or not alt:
-                    self._send_json({"erro": "Questão ou alternativa inválida."}, 400)
+                if not alt:
+                    self._send_json({"erro": "Alternativa inválida."}, 400)
                     return
 
                 correta = conn.execute(
@@ -391,6 +463,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 estado = montar_estado(conn)
                 self._send_json(
                     {
+                        "tipo": q["tipo"],
                         "acertou": bool(acertou),
                         "alternativa_escolhida_id": alternativa_id,
                         "alternativa_correta_id": correta["id"] if correta else None,
