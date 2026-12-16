@@ -1,4 +1,22 @@
+const STORAGE_KEY = 'duke_poo_progresso_v1';
+const XP_POR_DIFICULDADE = {
+  Facil: 10,
+  Medio: 20,
+  Dificil: 30,
+  'Modo Prova': 40,
+};
+const NIVEIS = [
+  [0, 'Iniciante Byte'],
+  [100, 'Aprendiz de Classes'],
+  [250, 'Cavaleiro do Encapsulamento'],
+  [500, 'Mestre do Polimorfismo'],
+  [900, 'Domador de Streams'],
+  [1500, 'Arquiteto Java'],
+];
+
 const state = {
+  useApi: false,
+  staticDb: null,
   topicos: [],
   gamificacao: null,
   questoes: [],
@@ -300,25 +318,188 @@ function renderQuestaoAtual() {
   els.btnProxima.disabled = state.indiceAtual >= state.questoes.length - 1;
 }
 
-async function carregarEstado() {
-  const res = await fetch('/api/estado');
-  const data = await res.json();
-  renderEstado(data);
+function lerProgressoLocal() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function salvarProgressoLocal(lista) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+}
+
+function calcularNivelLocal(xp) {
+  let nivelAtual = NIVEIS[0][1];
+  let proxXp = NIVEIS[1][0];
+  for (let i = 0; i < NIVEIS.length; i++) {
+    if (xp >= NIVEIS[i][0]) {
+      nivelAtual = NIVEIS[i][1];
+      proxXp = i + 1 < NIVEIS.length ? NIVEIS[i + 1][0] : null;
+    }
+  }
+  return [nivelAtual, proxXp];
+}
+
+function montarEstadoLocal() {
+  const { topicos, questoes } = state.staticDb;
+  const progresso = lerProgressoLocal();
+  const qMap = new Map(questoes.map((q) => [q.id, q]));
+
+  const dominadasPorQuestao = new Set();
+  const tentativasPorTopico = new Map();
+  const acertosPorTopico = new Map();
+  const dominadasPorTopico = new Map();
+
+  let xp = 0;
+  let streak = 0;
+  let melhorStreak = 0;
+  let totalAcertos = 0;
+
+  progresso.forEach((p) => {
+    const q = qMap.get(p.questao_id);
+    if (!q) return;
+    tentativasPorTopico.set(q.topico_id, (tentativasPorTopico.get(q.topico_id) || 0) + 1);
+
+    if (p.acertou === 1) {
+      totalAcertos += 1;
+      streak += 1;
+      if (streak > melhorStreak) melhorStreak = streak;
+      acertosPorTopico.set(q.topico_id, (acertosPorTopico.get(q.topico_id) || 0) + 1);
+
+      if (!dominadasPorQuestao.has(q.id)) {
+        let ganho = XP_POR_DIFICULDADE[q.dificuldade] || 15;
+        if (q.eh_pegadinha) ganho += 5;
+        xp += ganho;
+        dominadasPorQuestao.add(q.id);
+        dominadasPorTopico.set(q.topico_id, (dominadasPorTopico.get(q.topico_id) || 0) + 1);
+      } else {
+        xp += 5;
+      }
+    } else {
+      streak = 0;
+    }
+  });
+
+  const medalhas = [];
+  const topicosResumo = topicos.map((t) => {
+    const totalQ = questoes.filter((q) => q.topico_id === t.id).length;
+    const tentativas = tentativasPorTopico.get(t.id) || 0;
+    const acertos = acertosPorTopico.get(t.id) || 0;
+    const dominadas = dominadasPorTopico.get(t.id) || 0;
+    const taxa = tentativas > 0 ? Math.round((acertos / tentativas) * 100) : 0;
+
+    let medalha = null;
+    if (totalQ > 0 && dominadas >= totalQ && taxa >= 80) medalha = 'Ouro';
+    else if (dominadas >= 3 && taxa >= 75) medalha = 'Prata';
+    else if (dominadas >= 2 && taxa >= 60) medalha = 'Bronze';
+
+    if (medalha) {
+      medalhas.push({ topico_id: t.id, topico_nome: t.nome, nivel: medalha });
+    }
+
+    return {
+      id: t.id,
+      nome: t.nome,
+      descricao: t.descricao,
+      total_questoes: totalQ,
+      questoes_dominadas: dominadas,
+      total_tentativas: tentativas,
+      total_acertos: acertos,
+      percentual_acerto: taxa,
+      medalha,
+    };
+  });
+
+  const [nivel, proximo_nivel_xp] = calcularNivelLocal(xp);
+  const totalTentativas = progresso.length;
+  const taxaGeral = totalTentativas > 0 ? Math.round((totalAcertos / totalTentativas) * 100) : 0;
+  const totalPegadinhas = questoes.filter((q) => q.eh_pegadinha).length;
+
+  return {
+    topicos: topicosResumo,
+    gamificacao: {
+      xp,
+      nivel,
+      proximo_nivel_xp,
+      streak,
+      melhor_streak: melhorStreak,
+      total_tentativas: totalTentativas,
+      total_acertos: totalAcertos,
+      taxa_geral: taxaGeral,
+      questoes_dominadas: dominadasPorQuestao.size,
+      total_questoes_banco: questoes.length,
+      total_pegadinhas_banco: totalPegadinhas,
+      medalhas,
+    },
+  };
+}
+
+async function inicializarFonteDeDados() {
+  try {
+    const res = await fetch('./api/estado');
+    const ctype = res.headers.get('content-type') || '';
+    if (res.ok && ctype.includes('application/json')) {
+      state.useApi = true;
+      const data = await res.json();
+      renderEstado(data);
+      return;
+    }
+  } catch {
+    // Segue para modo estático (GitHub Pages)
+  }
+
+  state.useApi = false;
+  const resStatic = await fetch('./data/questoes.json');
+  state.staticDb = await resStatic.json();
+  renderEstado(montarEstadoLocal());
 }
 
 async function carregarQuestoes() {
-  const params = new URLSearchParams();
-  params.set('topico_id', els.filtroTopico.value);
-  params.set('dificuldade', els.filtroDificuldade.value);
-  params.set('tipo', els.filtroTipo.value);
-  params.set('apenas_pegadinhas', els.filtroPegadinhas.checked ? '1' : '0');
-  params.set('apenas_pendentes', els.filtroPendentes.checked ? '1' : '0');
+  if (state.useApi) {
+    const params = new URLSearchParams();
+    params.set('topico_id', els.filtroTopico.value);
+    params.set('dificuldade', els.filtroDificuldade.value);
+    params.set('tipo', els.filtroTipo.value);
+    params.set('apenas_pegadinhas', els.filtroPegadinhas.checked ? '1' : '0');
+    params.set('apenas_pendentes', els.filtroPendentes.checked ? '1' : '0');
 
-  const res = await fetch(`/api/questoes?${params.toString()}`);
-  const data = await res.json();
-  state.questoes = data.questoes;
+    const res = await fetch(`./api/questoes?${params.toString()}`);
+    const data = await res.json();
+    state.questoes = data.questoes;
+    state.indiceAtual = 0;
+    els.queueInfo.textContent = `${data.total} questão(ões) encontrada(s)`;
+    renderQuestaoAtual();
+    return;
+  }
+
+  const topicoVal = els.filtroTopico.value;
+  const difVal = els.filtroDificuldade.value;
+  const tipoVal = els.filtroTipo.value;
+  const soPeg = els.filtroPegadinhas.checked;
+  const soPend = els.filtroPendentes.checked;
+
+  const progresso = lerProgressoLocal();
+  const acertadas = new Set(progresso.filter((p) => p.acertou === 1).map((p) => p.questao_id));
+  const topicoNomeMap = new Map(state.staticDb.topicos.map((t) => [t.id, t.nome]));
+
+  const filtradas = state.staticDb.questoes
+    .filter((q) => (topicoVal === 'todos' ? true : q.topico_id === Number(topicoVal)))
+    .filter((q) => (difVal === 'todas' ? true : q.dificuldade === difVal))
+    .filter((q) => (tipoVal === 'todos' ? true : q.tipo === tipoVal))
+    .filter((q) => (soPeg ? q.eh_pegadinha : true))
+    .filter((q) => (soPend ? !acertadas.has(q.id) : true))
+    .map((q) => ({
+      ...q,
+      topico_nome: topicoNomeMap.get(q.topico_id) || 'Tópico',
+      ja_acertou: acertadas.has(q.id),
+    }));
+
+  state.questoes = filtradas;
   state.indiceAtual = 0;
-  els.queueInfo.textContent = `${data.total} questão(ões) encontrada(s)`;
+  els.queueInfo.textContent = `${filtradas.length} questão(ões) encontrada(s)`;
   renderQuestaoAtual();
 }
 
@@ -326,15 +507,41 @@ async function enviarResposta() {
   if (!state.alternativaSelecionadaId || state.respondida) return;
   const q = state.questoes[state.indiceAtual];
 
-  const res = await fetch('/api/responder', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  let data;
+  if (state.useApi) {
+    const res = await fetch('./api/responder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        questao_id: q.id,
+        alternativa_id: state.alternativaSelecionadaId,
+      }),
+    });
+    data = await res.json();
+  } else {
+    const escolhida = q.alternativas.find((a) => a.id === state.alternativaSelecionadaId);
+    const correta = q.alternativas.find((a) => a.eh_correta);
+    const acertou = Boolean(escolhida && escolhida.eh_correta);
+
+    const progresso = lerProgressoLocal();
+    progresso.push({
       questao_id: q.id,
-      alternativa_id: state.alternativaSelecionadaId,
-    }),
-  });
-  const data = await res.json();
+      acertou: acertou ? 1 : 0,
+      data_tentativa: new Date().toISOString(),
+    });
+    salvarProgressoLocal(progresso);
+
+    data = {
+      acertou,
+      alternativa_escolhida_id: state.alternativaSelecionadaId,
+      alternativa_correta_id: correta ? correta.id : null,
+      resposta_correta: q.resposta_correta,
+      explicacao_acerto: q.explicacao_acerto,
+      explicacao_erro_dica: q.explicacao_erro_dica,
+      motivo_erro_especifico: escolhida ? escolhida.motivo_erro_especifico : null,
+      estado: montarEstadoLocal(),
+    };
+  }
   state.respondida = true;
   els.btnResponder.disabled = true;
 
@@ -428,14 +635,19 @@ els.btnProxima.addEventListener('click', () => {
 
 els.btnResetar.addEventListener('click', async () => {
   if (!confirm('Deseja zerar todo o seu histórico de XP, streak e acertos?')) return;
-  const res = await fetch('/api/resetar', { method: 'POST' });
-  const data = await res.json();
-  renderEstado(data.estado);
+  if (state.useApi) {
+    const res = await fetch('./api/resetar', { method: 'POST' });
+    const data = await res.json();
+    renderEstado(data.estado);
+  } else {
+    localStorage.removeItem(STORAGE_KEY);
+    renderEstado(montarEstadoLocal());
+  }
   carregarQuestoes();
 });
 
 // Inicialização
 (async () => {
-  await carregarEstado();
+  await inicializarFonteDeDados();
   await carregarQuestoes();
 })();

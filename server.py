@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "poo_arena.db")
 SQL_DIR = os.path.join(BASE_DIR, "sql")
-WEB_DIR = os.path.join(BASE_DIR, "web")
+WEB_DIR = BASE_DIR
 
 XP_POR_DIFICULDADE = {
     "Facil": 10,
@@ -330,13 +330,18 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 conn.close()
             return
 
-        # Servir arquivos estáticos da pasta web/
+        # Servir arquivos estáticos permitidos da raiz
         if path == "/":
             path = "/index.html"
 
         rel_path = path.lstrip("/")
+        permitidos = (
+            rel_path in ("index.html", "styles.css", "app.js")
+            or rel_path.startswith("assets/")
+            or rel_path.startswith("data/")
+        )
         safe_path = os.path.normpath(os.path.join(WEB_DIR, rel_path))
-        if not safe_path.startswith(WEB_DIR) or not os.path.isfile(safe_path):
+        if not permitidos or not safe_path.startswith(WEB_DIR) or not os.path.isfile(safe_path):
             self.send_error(404, "Arquivo nao encontrado")
             return
 
