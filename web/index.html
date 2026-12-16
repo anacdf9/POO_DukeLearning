@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Duke POO Arena — Treino de POO em Java</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <img src="assets/duke.png" alt="Duke mascote Java" class="brand-logo">
+        <div>
+          <h1>Duke POO Arena</h1>
+          <p class="brand-sub">Treinamento Universitário de POO em Java</p>
+        </div>
+      </div>
+
+      <div class="hud-stats" aria-label="Progresso e gamificação">
+        <div class="hud-pill">
+          <span class="hud-label">Nível</span>
+          <strong id="hud-nivel">Iniciante Byte</strong>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">XP</span>
+          <strong><span id="hud-xp">0</span> <small id="hud-prox-xp">/ 100</small></strong>
+          <div class="xp-mini-track">
+            <div class="xp-mini-fill" id="hud-xp-bar" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">Sequência</span>
+          <strong id="hud-streak">0 🔥</strong>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">Precisão</span>
+          <strong id="hud-taxa">0%</strong>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <!-- Coluna Lateral: Mascote Duke + Tópicos e Medalhas -->
+    <aside class="sidebar">
+      <section class="card duke-card mood-neutral" id="duke-card">
+        <div class="duke-header">
+          <span class="duke-badge" id="duke-badge">Guia Java</span>
+          <span class="duke-counter" id="duke-dominadas">0 / 40 dominadas</span>
+        </div>
+        <div class="duke-stage">
+          <img src="assets/duke.png" alt="Mascote Duke" class="duke-img" id="duke-img">
+        </div>
+        <div class="duke-speech" id="duke-speech">
+          Olá! Eu sou o Duke. Escolha um tópico ou entre no modo Caça ao Bug para treinar para sua prova de POO.
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title-row">
+          <h2>Medalhas Conquistadas</h2>
+          <span class="count-chip" id="medalhas-count">0</span>
+        </div>
+        <div class="medals-list" id="medals-list">
+          <p class="muted-text">Acerte questões nos tópicos para desbloquear medalhas de Bronze, Prata e Ouro.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title-row">
+          <h2>Desempenho por Tópico</h2>
+          <button type="button" class="btn-link" id="btn-resetar" title="Zerar histórico de respostas">Resetar</button>
+        </div>
+        <div class="topics-progress" id="topics-progress"></div>
+      </section>
+    </aside>
+
+    <!-- Coluna Principal: Modos, Filtros e Questão -->
+    <section class="workspace">
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="tab-treino" data-mode="treino">
+          Modo Treino Completo
+        </button>
+        <button type="button" class="tab-btn tab-bug" id="tab-pegadinhas" data-mode="pegadinhas">
+          Caça ao Bug (Pegadinhas) <span class="tab-count" id="pegadinhas-total">0</span>
+        </button>
+      </div>
+
+      <section class="card filters-card">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="filtro-topico">Tópico</label>
+            <select id="filtro-topico">
+              <option value="todos">Todos os tópicos</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filtro-dificuldade">Dificuldade</label>
+            <select id="filtro-dificuldade">
+              <option value="todas">Todas</option>
+              <option value="Facil">Fácil (+10 XP)</option>
+              <option value="Medio">Médio (+20 XP)</option>
+              <option value="Dificil">Difícil (+30 XP)</option>
+              <option value="Modo Prova">Modo Prova (+40 XP)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filtro-tipo">Tipo de Questão</label>
+            <select id="filtro-tipo">
+              <option value="todos">Todos os tipos</option>
+              <option value="Multipla Escolha">Múltipla Escolha</option>
+              <option value="V/F">Verdadeiro ou Falso (V/F)</option>
+              <option value="UML para Codigo">UML para Código</option>
+              <option value="Pegadinha">Pegadinha</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filters-toggles">
+          <label class="checkbox-label">
+            <input type="checkbox" id="filtro-pegadinhas">
+            <span>Apenas Pegadinhas</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="filtro-pendentes">
+            <span>Ocultar questões já acertadas</span>
+          </label>
+          <span class="queue-info" id="queue-info">0 questões encontradas</span>
+        </div>
+      </section>
+
+      <!-- Card da Questão Atual -->
+      <section class="card question-card" id="question-card">
+        <div id="question-empty" class="empty-state hidden">
+          <h3>Nenhuma questão encontrada para esses filtros</h3>
+          <p>Ajuste os filtros acima ou desmarque "Ocultar questões já acertadas" para revisar o conteúdo.</p>
+        </div>
+
+        <div id="question-body">
+          <div class="question-meta">
+            <div class="meta-badges">
+              <span class="badge badge-topic" id="q-topico">Tópico</span>
+              <span class="badge badge-diff" id="q-dificuldade">Dificuldade</span>
+              <span class="badge badge-type" id="q-tipo">Tipo</span>
+              <span class="badge badge-bug hidden" id="q-pegadinha">PEGADINHA DE PROVA</span>
+              <span class="badge badge-done hidden" id="q-ja-acertou">Já acertada</span>
+            </div>
+            <span class="q-counter" id="q-numero">Questão 1 de 40</span>
+          </div>
+
+          <h2 class="question-enunciado" id="q-enunciado">Carregando questão...</h2>
+
+          <div id="q-uml-container" class="uml-container hidden">
+            <div class="section-caption">Diagrama de Classes UML</div>
+            <div id="q-uml-render" class="uml-grid"></div>
+            <div id="q-uml-rels" class="uml-rels"></div>
+          </div>
+
+          <div id="q-code-container" class="code-container hidden">
+            <div class="section-caption">Código Java</div>
+            <pre class="java-code"><code id="q-codigo"></code></pre>
+          </div>
+
+          <div class="alternatives-list" id="q-alternativas"></div>
+
+          <div class="question-actions">
+            <button type="button" class="btn-secondary" id="btn-anterior">Anterior</button>
+            <button type="button" class="btn-primary" id="btn-responder" disabled>Verificar Resposta</button>
+            <button type="button" class="btn-secondary" id="btn-proxima">Próxima</button>
+          </div>
+
+          <!-- Painel de Feedback Profundo -->
+          <div id="feedback-box" class="feedback-box hidden" aria-live="polite">
+            <div class="feedback-title" id="feedback-title"></div>
+            <div class="feedback-specific hidden" id="feedback-specific"></div>
+            <div class="feedback-body" id="feedback-body"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

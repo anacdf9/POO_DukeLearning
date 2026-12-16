@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Banco gerado localmente (recriado automaticamente a partir de sql/)
+*.db
+*.sqlite
+*.sqlite3
+
+# Editor / Sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
